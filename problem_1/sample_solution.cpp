@@ -1,77 +1,80 @@
 #include <iostream>
 #include <vector>
-#include <cstdint>
 #include <algorithm>
 #include <iomanip>
+#include <thread>
 
+using namespace std;
 
-std::vector<std::vector<double>> read_matrix() {
-    size_t rows, cols;
-    std::cin >> rows >> cols;
+vector<vector<double>> read() {
+    size_t r, c, a, b, x, y, z, p;
+    if (!(cin >> r >> c >> a >> b >> x >> y >> z >> p)) return {};
 
-    size_t a, b, x, y, z, p;
-    std::cin >> a >> b >> x >> y >> z >> p;
-    std::vector<std::vector<size_t>> intermediate(rows, std::vector<size_t>(cols, b % p));
-    intermediate[0][0] = a % p;
-    for (size_t i = 0; i < rows; ++i) {
-        for (size_t j = 0; j < cols; ++j) {
-            if (i > 0 && j > 0) {
-                intermediate[i][j] = (intermediate[i][j] + intermediate[i - 1][j - 1] * x) % p;
-            }
-            if (i > 0) {
-                intermediate[i][j] = (intermediate[i][j] + intermediate[i - 1][j] * y) % p;
-            }
-            if (j > 0) {
-                intermediate[i][j] = (intermediate[i][j] + intermediate[i][j - 1] * z) % p;
-            }
-        }
-    }
-    size_t max_value = 0;
-    for (size_t i = 0; i < rows; ++i) {
-        for (size_t j = 0; j < cols; ++j) {
-            max_value = std::max(max_value, intermediate[i][j]);
+    vector<vector<size_t>> m(r, vector<size_t>(c, b % p));
+    m[0][0] = a % p;
+
+    for (size_t i = 0; i < r; ++i) {
+        for (size_t j = 0; j < c; ++j) {
+            if (i && j) m[i][j] = (m[i][j] + m[i - 1][j - 1] * x) % p;
+            if (i)      m[i][j] = (m[i][j] + m[i - 1][j] * y) % p;
+            if (j)      m[i][j] = (m[i][j] + m[i][j - 1] * z) % p;
         }
     }
 
-    std::vector<std::vector<double>> result(rows, std::vector<double>(cols));
-    for (size_t i = 0; i < rows; ++i) {
-        for (size_t j = 0; j < cols; ++j) {
-            result[i][j] = static_cast<double>(intermediate[i][j]) / static_cast<double>(max_value);
-        }
-    }
+    size_t max_val = 0;
+    for (const auto& row : m)
+        for (auto v : row) max_val = max(max_val, v);
 
-    return result;
+        double div = max_val ? (double)max_val : 1.0;
+    vector<vector<double>> res(r, vector<double>(c));
+    for (size_t i = 0; i < r; ++i)
+        for (size_t j = 0; j < c; ++j)
+            res[i][j] = m[i][j] / div;
+    return res;
 }
 
-
 int main() {
-    auto left = read_matrix();
-    auto right = read_matrix();
-    auto left_rows = left.size();
-    auto left_cols = left[0].size();
-    auto right_cols = right[0].size();
+    ios::sync_with_stdio(0); cin.tie(0);
 
-    if (left.empty() || right.empty() || left[0].size() != right.size()) {
-        std::cerr << "Wrong matrices";
+    auto A = read();
+    auto B = read();
+
+    if (A.empty() || B.empty() || A[0].size() != B.size()) {
+        cerr << "Wrong matrices";
         return 1;
     }
 
-    std::vector<std::vector<double>> result(left_rows, std::vector<double>(right_cols));
-    for (int i = 0; i < left_rows; ++i) {
-        for (int j = 0; j < right_cols; ++j) {
-            for (int k = 0; k < left_cols; ++k) {
-                result[i][j] += left[i][k] * right[k][j];
+    size_t n = A.size(), k_dim = B.size(), m = B[0].size();
+    vector<vector<double>> C(n, vector<double>(m));
+    vector<vector<double>> BT(m, vector<double>(k_dim));
+
+    for (size_t i = 0; i < k_dim; ++i)
+        for (size_t j = 0; j < m; ++j)
+            BT[j][i] = B[i][j];
+
+    int t_cnt = thread::hardware_concurrency();
+    if (!t_cnt) t_cnt = 4;
+
+    vector<jthread> pool;
+    for (int t = 0; t < t_cnt; ++t) {
+        pool.emplace_back([&, t] {
+            for (size_t i = t; i < n; i += t_cnt) {
+                for (size_t j = 0; j < m; ++j) {
+                    double sum = 0;
+                    for (size_t k = 0; k < k_dim; ++k)
+                        sum += A[i][k] * BT[j][k];
+                    C[i][j] = sum;
+                }
             }
-        }
+        });
     }
+    for (auto& t : pool) if(t.joinable()) t.join();
 
-    std::cout << left_rows << ' ' << right_cols << "\n";
-    for (int i = 0; i < left_rows; ++i) {
-        for (int j = 0; j < right_cols; ++j) {
-            std::cout << std::setprecision(12) << result[i][j] << ' ';
-        }
-        std::cout << "\n";
+    cout << n << ' ' << m << "\n" << fixed << setprecision(12);
+    for (size_t i = 0; i < n; ++i) {
+        for (size_t j = 0; j < m; ++j)
+            cout << C[i][j] << (j == m - 1 ? "" : " ");
+        cout << "\n";
     }
-
     return 0;
 }
