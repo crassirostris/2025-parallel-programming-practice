@@ -2,6 +2,8 @@
 #include <vector>
 #include <cstdint>
 #include <algorithm>
+#include <thread>
+#include <shared_mutex>
 
 
 std::istream& operator>>(std::istream& in, __int128& value) {
@@ -42,19 +44,35 @@ std::ostream& operator<<(std::ostream& out, __int128 value) {
     return out;
 }
 
+std::vector<__int128> factors;
+std::shared_mutex m;
+__int128 n;
+
+void factorize_step_n(__int128 step, __int128 start) {
+    for (__int128 p = start; p <= n / p; p+=step) {
+        while (n % p == 0) {
+            std::unique_lock write_lock(m);
+            factors.push_back(p);
+            n /= p;
+        }
+    }
+}
+
 int main() {
-    __int128 n;
     std::cin >> n;
     if (n <= 1) {
         return 0;
     }
 
-    std::vector<__int128> factors;
-    for (__int128 p = 2; p <= n / p; ++p) {
-        while (n % p == 0) {
-            factors.push_back(p);
-            n /= p;
-        }
+    uint threads_count = std::thread::hardware_concurrency();
+    if (threads_count == 0) threads_count = 1;
+    std::vector<std::thread> threads(threads_count);
+
+    for (__int128 p = 0; p < threads_count; ++p) {
+        threads[p] = std::thread(factorize_step_n, threads_count, p+2);
+    }
+    for (__int128 p = 0; p < threads_count; ++p) {
+        threads[p].join();
     }
     if (n > 1) {
         factors.push_back(n);

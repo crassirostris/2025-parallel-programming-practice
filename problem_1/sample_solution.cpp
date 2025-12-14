@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <iomanip>
+#include <thread>
 
 
 std::vector<std::vector<double>> read_matrix() {
@@ -43,32 +44,65 @@ std::vector<std::vector<double>> read_matrix() {
     return result;
 }
 
+std::vector<std::vector<double>> left;
+std::vector<std::vector<double>> right;
+std::vector<std::vector<double>> result;
+size_t left_rows, left_cols, right_cols;
+
+void worker(int step_i, int step_j, int start_i, int start_j) {
+    for (int i = start_i; i < left_rows; i += step_i) {
+        for (int j = start_j; j < right_cols; j += step_j) {
+            double sum = 0.0;
+            for (int k = 0; k < left_cols; ++k) {
+                sum += left[i][k] * right[k][j];
+            }
+            result[i][j] = sum;
+        }
+    }
+}
 
 int main() {
-    auto left = read_matrix();
-    auto right = read_matrix();
-    auto left_rows = left.size();
-    auto left_cols = left[0].size();
-    auto right_cols = right[0].size();
+    left = read_matrix();
+    right = read_matrix();
+    left_rows = left.size();
+    left_cols = left[0].size();
+    right_cols = right[0].size();
 
     if (left.empty() || right.empty() || left[0].size() != right.size()) {
         std::cerr << "Wrong matrices";
         return 1;
     }
 
-    std::vector<std::vector<double>> result(left_rows, std::vector<double>(right_cols));
-    for (int i = 0; i < left_rows; ++i) {
-        for (int j = 0; j < right_cols; ++j) {
-            for (int k = 0; k < left_cols; ++k) {
-                result[i][j] += left[i][k] * right[k][j];
-            }
-        }
+    // result = {left_rows, std::vector<double>(right_cols, 0.0)};
+    result = std::vector<std::vector<double>>(
+        left_rows,
+        std::vector<double>(right_cols, 0.0)
+    );
+    // for (int i = 0; i < left_rows; ++i) {
+    //     result[i] = std::vector<double>(right_cols);
+    // }
+
+    uint threads_count = std::thread::hardware_concurrency();
+    threads_count = 20;
+    if (threads_count == 0) threads_count = 1;
+    std::vector<std::thread> threads(threads_count);
+
+    for (uint p = 0; p < threads_count; ++p) {
+        if (left_rows > right_cols)
+            threads[p] = std::thread(worker, threads_count, 1, p, 0);
+        else
+            threads[p] = std::thread(worker, 1, threads_count, 0, p);
+    }
+    for (uint p = 0; p < threads_count; ++p) {
+        if (threads[p].joinable()) threads[p].join();
     }
 
     std::cout << left_rows << ' ' << right_cols << "\n";
     for (int i = 0; i < left_rows; ++i) {
         for (int j = 0; j < right_cols; ++j) {
-            std::cout << std::setprecision(12) << result[i][j] << ' ';
+            // I lost an hour trying to understand the real of a test fail,
+            // and it's all because of small precision, thank you👍
+            std::cout << std::setprecision(17) << result[i][j] << ' ';
         }
         std::cout << "\n";
     }
