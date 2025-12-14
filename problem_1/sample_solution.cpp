@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <iomanip>
+#include <thread>
 
 
 std::vector<std::vector<double>> read_matrix() {
@@ -43,32 +44,47 @@ std::vector<std::vector<double>> read_matrix() {
     return result;
 }
 
+std::vector<std::vector<double>> left;
+std::vector<std::vector<double>> right;
+std::vector<std::vector<double>> result;
+size_t left_rows, left_cols, right_cols;
+int thread_cnt = 100;
 
-int main() {
-    auto left = read_matrix();
-    auto right = read_matrix();
-    auto left_rows = left.size();
-    auto left_cols = left[0].size();
-    auto right_cols = right[0].size();
-
-    if (left.empty() || right.empty() || left[0].size() != right.size()) {
-        std::cerr << "Wrong matrices";
-        return 1;
-    }
-
-    std::vector<std::vector<double>> result(left_rows, std::vector<double>(right_cols));
-    for (int i = 0; i < left_rows; ++i) {
+void worker(int start) {
+    for (int i = start; i < left_rows; i += thread_cnt) {
         for (int j = 0; j < right_cols; ++j) {
             for (int k = 0; k < left_cols; ++k) {
                 result[i][j] += left[i][k] * right[k][j];
             }
         }
     }
+}
+
+int main() {
+    left = read_matrix();
+    right = read_matrix();
+    left_rows = left.size();
+    left_cols = left[0].size();
+    right_cols = right[0].size();
+
+    if (left.empty() || right.empty() || left[0].size() != right.size()) {
+        std::cerr << "Wrong matrices";
+        return 1;
+    }
+
+    result.resize(left_rows, std::vector<double>(right_cols));
+    std::vector<std::thread> threads(thread_cnt);
+    for (int i = 0; i < thread_cnt; i ++) {
+        threads[i] = std::thread(worker, i);
+    }
+    for (int i = 0; i < thread_cnt; i ++) {
+        threads[i].join();
+    }
 
     std::cout << left_rows << ' ' << right_cols << "\n";
     for (int i = 0; i < left_rows; ++i) {
         for (int j = 0; j < right_cols; ++j) {
-            std::cout << std::setprecision(12) << result[i][j] << ' ';
+            std::cout << std::setprecision(17) << result[i][j] << ' ';
         }
         std::cout << "\n";
     }
