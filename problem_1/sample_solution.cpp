@@ -3,7 +3,7 @@
 #include <cstdint>
 #include <algorithm>
 #include <iomanip>
-
+#include <thread>
 
 std::vector<std::vector<double>> read_matrix() {
     size_t rows, cols;
@@ -42,33 +42,73 @@ std::vector<std::vector<double>> read_matrix() {
 
     return result;
 }
+using namespace std;
 
+typedef __int128 lInt;
+
+
+vector<vector<double>> mat_left;
+vector<vector<double>> mat_right;
+
+vector<vector<double>> mat_result;
+
+size_t left_rows;
+size_t left_cols;
+size_t right_cols;
+
+unsigned int num_threads;
+
+void worker(size_t startRow, size_t endRow){
+    for(int i = startRow; i < endRow; i++) for(int j = 0; j < left_cols; j++) for(int k = 0; k < right_cols; k ++)
+        mat_result[i][k] += mat_left[i][j] * mat_right[j][k];
+}
 
 int main() {
-    auto left = read_matrix();
-    auto right = read_matrix();
-    auto left_rows = left.size();
-    auto left_cols = left[0].size();
-    auto right_cols = right[0].size();
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
 
-    if (left.empty() || right.empty() || left[0].size() != right.size()) {
+    mat_left = read_matrix();
+    mat_right = read_matrix();
+
+    left_rows = mat_left.size();
+
+    right_cols = mat_right[0].size();
+    left_cols = mat_left[0].size();
+
+    if (mat_left.empty() || mat_right.empty() || mat_left[0].size() != mat_right.size()) {
         std::cerr << "Wrong matrices";
         return 1;
     }
 
-    std::vector<std::vector<double>> result(left_rows, std::vector<double>(right_cols));
-    for (int i = 0; i < left_rows; ++i) {
-        for (int j = 0; j < right_cols; ++j) {
-            for (int k = 0; k < left_cols; ++k) {
-                result[i][j] += left[i][k] * right[k][j];
-            }
-        }
+
+
+    mat_result.resize(left_rows);
+
+    for(auto& each : mat_result) each.resize(right_cols, 0);
+
+    // set up num of threads
+    num_threads = 32;
+
+    size_t num_rows_per_thread = (left_rows + num_threads - 1)/ num_threads;
+    size_t start = 0;
+
+
+
+    vector<thread> threads(num_threads);
+
+    for(auto &thr : threads){
+        thr = thread(worker, start, min(left_rows, start + num_rows_per_thread));
+        start += num_rows_per_thread;
+    }
+
+    for(auto &thr : threads){
+        thr.join();
     }
 
     std::cout << left_rows << ' ' << right_cols << "\n";
     for (int i = 0; i < left_rows; ++i) {
         for (int j = 0; j < right_cols; ++j) {
-            std::cout << std::setprecision(12) << result[i][j] << ' ';
+            std::cout << std::setprecision(12) << mat_result[i][j] << ' ';
         }
         std::cout << "\n";
     }
